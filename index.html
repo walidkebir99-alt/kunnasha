@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>كناشة الفوائد</title>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e9efec;--paper:#fbfdfc;--ink:#14231f;--soft:#546761;--teal:#0f5c52;--red:#a3262e;--line:#c5d3ce;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#101a18;--paper:#172522;--ink:#e6eeeb;--soft:#9db0aa;--teal:#63bcae;--red:#ee8a8f;--line:#2e433e;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:19px/1.8 Amiri,"Traditional Arabic",serif}
+main{max-width:720px;margin:auto;padding:24px 16px}
+h1{margin:0;font-size:2.5rem;color:var(--teal);border-bottom:4px double var(--teal)}
+input,textarea,select,button{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:4px 10px}
+input,textarea,select{width:100%;margin-bottom:8px}
+button{cursor:pointer}
+.main{background:var(--teal);color:var(--paper);border-color:var(--teal)}
+:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+details{margin:20px 0}
+summary{cursor:pointer;font-weight:700}
+.filters{display:flex;gap:8px;flex-wrap:wrap}
+.filters>*{flex:1 1 200px}
+article{background:var(--paper);border-inline-start:4px solid var(--teal);padding:12px 16px;margin:12px 0}
+article h2{margin:0;color:var(--red);font-size:1.3rem}
+article p{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+small{color:var(--soft);display:block}
+article button{font-size:.85rem;margin-inline-end:6px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:24px}
+</style>
+</head>
+<body>
+<main>
+<h1>كناشة الفوائد</h1>
+
+<details id="box" open>
+<summary>قيّد فائدة</summary>
+<form id="form">
+<input id="title" placeholder="عنوان الفائدة" required>
+<textarea id="text" rows="5" placeholder="نص الفائدة" required></textarea>
+<input id="cat" list="cats" placeholder="الباب (عقيدة، فقه، حديث، لغة...)">
+<datalist id="cats"><option>عقيدة</option><option>تفسير</option><option>حديث</option><option>فقه</option><option>سيرة</option><option>لغة</option><option>رقائق</option><option>فلاحة</option></datalist>
+<input id="src" placeholder="المصدر: القائل، الكتاب، الجزء والصفحة">
+<button class="main">احفظ الفائدة</button>
+</form>
+</details>
+
+<div class="filters">
+<input id="q" type="search" placeholder="ابحث في الكناشة" aria-label="بحث">
+<select id="filter" aria-label="الباب"></select>
+</div>
+<div id="list"></div>
+
+<div class="tools">
+<button id="exp">نزّل نسخة احتياطية</button>
+<button id="imp">استرجع من نسخة</button>
+<input id="file" type="file" accept=".json" hidden>
+</div>
+<small>الفوائد محفوظة في هذا المتصفح فقط. نزّل نسخة احتياطية بين حين وآخر.</small>
+</main>
+<script>
+const $=id=>document.getElementById(id), KEY='kunnasha';
+let items=[], editing=null;
+try{items=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(items))}
+  catch(e){alert('تعذر الحفظ في المتصفح. نزّل نسخة احتياطية الآن.')}
+}
+function el(tag,text,parent){
+  const n=document.createElement(tag);n.textContent=text;parent.append(n);return n;
+}
+function render(){
+  const f=$('filter'), cur=f.value;
+  f.replaceChildren(new Option('كل الأبواب',''));
+  [...new Set(items.map(i=>i.cat).filter(Boolean))].forEach(c=>f.add(new Option(c,c)));
+  f.value=[...f.options].some(o=>o.value===cur)?cur:'';
+  // البحث يتجاهل التشكيل
+  const norm=s=>s.replace(/[\u064B-\u065F\u0670]/g,'').replace(/[أإآ]/g,'ا').toLowerCase();
+  const q=norm($('q').value);
+  const shown=items.filter(i=>(!f.value||i.cat===f.value)&&norm([i.title,i.text,i.src,i.cat].join(' ')).includes(q));
+  const list=$('list');list.replaceChildren();
+  if(!shown.length) el('p',items.length?'لا توجد نتيجة. جرّب كلمة أخرى.':'الكناشة فارغة. قيّد أول فائدة من الأعلى.',list);
+  shown.forEach(i=>{
+    const a=el('article','',list);
+    el('h2',i.title,a);el('p',i.text,a);
+    el('small',[i.cat,i.src,i.date].filter(Boolean).join(' | '),a);
+    el('button','عدّل',a).onclick=()=>{
+      editing=i.id;
+      ['title','text','cat','src'].forEach(k=>$(k).value=i[k]);
+      $('box').open=true;$('title').focus();
+    };
+    el('button','احذف',a).onclick=()=>{
+      if(confirm('حذف هذه الفائدة؟')){
+        items=items.filter(x=>x.id!==i.id);
+        if(editing===i.id){editing=null;$('form').reset()}
+        save();render();
+      }
+    };
+  });
+}
+$('form').onsubmit=e=>{
+  e.preventDefault();
+  const d={};['title','text','cat','src'].forEach(k=>d[k]=$(k).value.trim());
+  const old=items.find(i=>i.id===editing);
+  if(old) Object.assign(old,d);
+  else items.unshift({id:Date.now()+'',date:new Date().toLocaleDateString('ar-DZ'),...d});
+  editing=null;e.target.reset();save();render();
+};
+$('q').oninput=$('filter').onchange=render;
+$('exp').onclick=()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(items,null,2)],{type:'application/json'}));
+  a.download='kunnasha-backup.json';a.click();
+};
+$('imp').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+  try{
+    const data=JSON.parse(await e.target.files[0].text());
+    const ids=new Set(items.map(i=>i.id));
+    data.forEach(d=>{
+      if(d.id&&d.title&&d.text&&!ids.has(d.id)) items.push({cat:'',src:'',date:'',...d});
+    });
+    save();render();
+  }catch(err){alert('الملف ليس نسخة احتياطية صالحة.')}
+  e.target.value='';
+};
+render();
+</script>
+</body>
+</html>
